@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /*
  * コラムの自動公開スクリプト（GitHub Actions で実行）。free-bizdocs 方式の star-reviews 版。
+ * - 公開ペースのガード（火・金に1本／取りこぼしは翌日以降に自動で拾う）を満たすか判定する。
  * - shared/blog/articles/*.ts の中から「下書き（published: false）」を queueOrder 昇順で1本選ぶ。
  * - その記事を published: true にし、date を本日(JST)へ書き換える＝公開。
  * - 実際の commit / push / デプロイ / IndexNow 通知はワークフロー側。本スクリプトは判定とファイル書換のみ。
@@ -24,6 +25,35 @@ const files = fs
   .readdirSync(ARTICLES_DIR)
   .filter((f) => f.endsWith(".ts"))
   .map((f) => path.join(ARTICLES_DIR, f));
+
+// ───────────────────────────────────────────────────────────────
+// 公開ペースのガード
+// ワークフローの cron を高頻度(2時間おき)にしたため、本数の制御はここで行う。
+// 基本は火・金(JST)に1本。GitHub の cron 遅延やスキップでその日に出せなかった場合は、
+// 次の実行（翌日以降）が自動的に取りこぼしを拾う。1日に2本出ることはない。
+// ───────────────────────────────────────────────────────────────
+const TARGET_DAYS = [2, 5]; // 2=火, 5=金 (JST)
+const publishedDates = [];
+for (const file of files) {
+  const src = fs.readFileSync(file, "utf8");
+  if (/published\s*:\s*false/.test(src)) continue; // 下書きは対象外
+  const d = (src.match(/date\s*:\s*["'`](\d{4}-\d{2}-\d{2})["'`]/) || [])[1];
+  if (d && d <= today) publishedDates.push(d); // 未来日(下書き用)は無視
+}
+const lastPublished = publishedDates.sort().pop() || "0000-00-00";
+
+// 今日を含めて直近の「公開予定日(火 or 金)」を求める
+const dow = jst.getUTCDay(); // jst は UTC+9 を足した Date なので UTC曜日 = JST曜日
+let back = 0;
+while (!TARGET_DAYS.includes((dow - back + 7) % 7) && back < 7) back++;
+const lastTarget = new Date(jst.getTime() - back * 86400000).toISOString().slice(0, 10);
+
+if (lastPublished >= lastTarget) {
+  writeResult({ published: false, reason: "not-due", lastPublished, lastTarget, today });
+  console.log(`公開タイミングではありません（直近公開 ${lastPublished} / 対象日 ${lastTarget}）。`);
+  process.exit(0);
+}
+console.log(`公開対象日: ${lastTarget}（直近公開 ${lastPublished}） -> 公開に進みます`);
 
 const drafts = [];
 for (const file of files) {
