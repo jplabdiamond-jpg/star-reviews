@@ -2,12 +2,15 @@ name: auto-publish-blog
 
 # コラムの自動公開。事前に書いた下書き(published:false)をキュー順に1本ずつ公開する。
 # 公開=記事を published:true＋date=本日 に書き換えて init-mvp に push → Cloudflare が自動デプロイ。
+# 公開ペース（火・金に1本・取りこぼしは翌日以降に自動回収）は publish-blog.mjs のガードで制御。
 # 公開後は IndexNow で検索エンジンに通知。Claudeセッション非依存・CIで完結（承認ゲート不要）。
 
 on:
   schedule:
-    # UTC 12:17 = JST 21:17。火(2)・金(5) の週2本。
-    - cron: '17 12 * * 2,5'
+    # 2時間おきに実行する（GitHub の cron は数時間遅延・スキップが起きるため）。
+    # 「火・金に1本だけ／出せなかった日は翌日以降に自動で拾う」判定は
+    # scripts/publish-blog.mjs 側のガードが行うので、ここが高頻度でも週2本のままになる。
+    - cron: '17 */2 * * *'
   workflow_dispatch: {} # 手動実行（今すぐ次の1本を公開＝テスト用）
 
 concurrency:
