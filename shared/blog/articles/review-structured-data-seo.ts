@@ -6,8 +6,8 @@ export const post: BlogPost = {
   title: "星評価の構造化データとは？レビューのSEO効果",
   description:
     "レビューの構造化データ（Review / AggregateRating）とは何か、検索結果に星（リッチリザルト）を出す仕組みと効果、対象となるタイプ、自社サイトの口コミで星が出ない「セルフサービング」の制限、設置と確認の手順までをやさしく解説します。",
-  date: "2099-01-01", // 自動公開スクリプトが公開日に書き換える（下書き中は未来日で非表示）
-  published: false,
+  date: "2026-12-02", // 自動公開スクリプトが公開日に書き換える（下書き中は未来日で非表示）
+  published: true,
   queueOrder: 9,
   tags: ["構造化データ", "SEO", "リッチリザルト", "星評価"],
   author: "star-reviews 編集部",
