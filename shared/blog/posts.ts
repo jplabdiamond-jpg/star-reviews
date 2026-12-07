@@ -13,9 +13,10 @@ import { post as createCaseStudies } from "./articles/how-to-create-case-studies
 import { post as reviewStructuredData } from "./articles/review-structured-data-seo";
 import { post as stealthMarketingReviews } from "./articles/stealth-marketing-regulation-reviews";
 import { post as salonHairReviews } from "./articles/salon-hair-reviews";
+import { post as restaurantGoogleReviews } from "./articles/restaurant-google-reviews";
 
 // 登録済みの全記事（公開・非公開を含む生リスト）
-const REGISTERED: BlogPost[] = [senjaAlt, embedGuide, embedPlatforms, displayGoogleReviews, freeToolsComparison, collectAnonymousReviews, collectTestimonialsGuide, testimonialTemplates, videoReviewsUgc, createCaseStudies, reviewStructuredData, stealthMarketingReviews, salonHairReviews];
+const REGISTERED: BlogPost[] = [senjaAlt, embedGuide, embedPlatforms, displayGoogleReviews, freeToolsComparison, collectAnonymousReviews, collectTestimonialsGuide, testimonialTemplates, videoReviewsUgc, createCaseStudies, reviewStructuredData, stealthMarketingReviews, salonHairReviews, restaurantGoogleReviews];
 
 function isLive(p: BlogPost): boolean {
   if (p.published === false) return false;
