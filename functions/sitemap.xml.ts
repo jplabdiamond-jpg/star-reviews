@@ -1,6 +1,7 @@
 // GET /sitemap.xml  公開ページ（静的ページ＋ブログ＋各店舗のレビューページ）のサイトマップ
 import type { Env } from "../shared/types";
 import { publishedPosts } from "../shared/blog/posts";
+import { ALL_LANDING_PAGES } from "../shared/lp/pages";
 
 export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   const base = (env.PUBLIC_BASE_URL || new URL(request.url).origin).replace(/\/+$/, "");
@@ -20,6 +21,12 @@ export const onRequestGet: PagesFunction<Env> = async ({ request, env }) => {
   ];
 
   const entries: Entry[] = [...staticPages];
+
+  // 業種別ガイド・比較ページ
+  entries.push({ loc: `${base}/for`, changefreq: "monthly", priority: "0.7", lastmod: today });
+  for (const lp of ALL_LANDING_PAGES) {
+    entries.push({ loc: `${base}${lp.path}`, changefreq: "monthly", priority: "0.8", lastmod: lp.updated });
+  }
 
   // ブログ記事（公開中）を追加。
   for (const p of publishedPosts()) {

@@ -1,6 +1,8 @@
 // コラムの共通レンダラ（SSR）。黒×黄エディトリアルで、サイト全体のトーンに合わせる。
 // JSを実行しないクローラ・生成AIでも本文・JSON-LDが読めるよう全てサーバー描画する。
 import type { BlogPost } from "./types";
+import type { LandingPage } from "../lp/pages";
+import { landingForPost, USE_CASE_PAGES, COMPARE_PAGE } from "../lp/pages";
 
 export function escapeHtml(s: string): string {
   return s
@@ -105,6 +107,18 @@ article.body blockquote{margin:0 0 20px;padding:14px 18px;background:#fff;border
 .rel a{display:block;text-decoration:none;color:var(--ink);font-weight:700;padding:11px 0;border-bottom:1px solid var(--line)}
 .rel a:hover{color:var(--sun-deep)}
 .rel small{display:block;color:var(--muted);font-weight:400;font-size:12.5px;margin-top:3px}
+.guide-link{display:flex;gap:14px;align-items:center;margin:28px 0 0;padding:16px 18px;background:#fff;border:1.5px solid var(--ink);border-radius:14px;text-decoration:none;color:var(--ink);box-shadow:4px 4px 0 var(--sun);transition:.15s}
+.guide-link:hover{transform:translate(-1px,-1px);box-shadow:5px 5px 0 var(--sun)}
+.guide-link .k{flex:none;font-family:var(--disp);font-weight:700;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink);background:var(--sun);border-radius:999px;padding:4px 10px}
+.guide-link b{display:block;font-size:15px;line-height:1.5}
+.guide-link small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+.uc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin:26px 0 0}
+.uc-card{display:block;text-decoration:none;color:var(--ink);background:#fff;border:1px solid var(--line-strong);border-radius:15px;padding:20px 18px;transition:.15s}
+.uc-card:hover{border-color:var(--ink);transform:translateY(-2px)}
+.uc-card .k{font-family:var(--disp);font-weight:700;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--sun-deep)}
+.uc-card h2{font-size:17px;line-height:1.45;margin:6px 0 6px;font-family:var(--jp)}
+.uc-card p{font-size:13.5px;color:var(--ink-soft);margin:0;line-height:1.7}
+@media(prefers-reduced-motion:reduce){.guide-link:hover,.uc-card:hover{transform:none}}
 /* 一覧 */
 .list-head{margin:30px 0 4px}
 .list-head h1{font-family:var(--disp);font-size:clamp(26px,4vw,36px);margin:8px 0 8px}
@@ -179,18 +193,58 @@ const FOOTER = `<footer>
   <a class="brand" href="/"><img src="/logo-white.png" alt="STAR REVIEWS" class="footer-logo"></a>
   <nav>
     <a href="/">ホーム</a><a href="/blog">コラム</a><a href="/plans">プランの詳細</a>
-    <a href="/guide">使い方ガイド</a><a href="/#faq">よくある質問</a>
+    <a href="/guide">使い方ガイド</a><a href="/for">業種別の使い方</a><a href="/compare">ツール比較</a><a href="/#faq">よくある質問</a>
     <a href="/tokushoho">特定商取引法</a><a href="/privacy">プライバシー</a><a href="/terms">利用規約</a>
   </nav>
   <span>© 2026 star-reviews</span>
 </footer></body></html>`;
 
-function relatedBlock(current: BlogPost, all: BlogPost[]): string {
-  const others = all.filter((p) => p.slug !== current.slug).slice(0, 3);
-  if (!others.length) return "";
+// 汎用タグ（ほぼ全記事に付く）は関連度の重みを下げる
+const GENERIC_TAGS = new Set(["お客様の声", "口コミ", "レビュー", "クチコミ"]);
+
+// タグのゆるいグループ（同じグループのタグ同士は半分の関連度として数える）
+const TAG_GROUPS: string[][] = [
+  ["埋め込み", "レビュー掲載", "構造化データ", "SEO", "リッチリザルト", "星評価", "STUDIO", "WordPress", "ペライチ", "ハウツー", "Google口コミ", "Googleクチコミ", "Googleビジネスプロフィール", "MEO"],
+  ["集め方", "アンケート", "テンプレート", "質問例", "匿名", "口コミ収集", "増やす", "購入後フォロー"],
+  ["ステマ規制", "景品表示法", "広告規制"],
+  ["美容室", "サロン", "飲食店", "整体院", "治療院", "EC", "ネットショップ", "士業", "コンサル"],
+  ["導入事例", "インタビュー", "BtoB", "動画レビュー", "UGC", "活用"],
+  ["ツール比較", "レビュー収集", "無料"],
+];
+const groupOf = (t: string): number => TAG_GROUPS.findIndex((g) => g.includes(t));
+
+// 関連記事：タグの重なり（同じタグ=1、同じグループ=0.5、汎用タグ=0.3）で関連度を出し、同点は新しい順。最大4本。
+export function relatedPosts(current: { slug: string; tags?: string[] }, all: BlogPost[], limit = 4): BlogPost[] {
+  const mineTags = current.tags || [];
+  const mine = new Set(mineTags);
+  const mineGroups = new Set(mineTags.map(groupOf).filter((g) => g >= 0));
+  return all
+    .filter((p) => p.slug !== current.slug)
+    .map((p) => {
+      let score = 0;
+      const seenGroups = new Set<number>();
+      for (const t of p.tags || []) {
+        if (mine.has(t)) score += GENERIC_TAGS.has(t) ? 0.3 : 1;
+        else {
+          const g = groupOf(t);
+          if (g >= 0 && mineGroups.has(g) && !seenGroups.has(g)) {
+            seenGroups.add(g);
+            score += 0.5; // 同じグループは1記事につき1回だけ数える
+          }
+        }
+      }
+      return { p, score };
+    })
+    .sort((a, b) => b.score - a.score || (a.p.date < b.p.date ? 1 : a.p.date > b.p.date ? -1 : 0))
+    .slice(0, limit)
+    .map((x) => x.p);
+}
+
+function relLinks(posts: BlogPost[], heading: string): string {
+  if (!posts.length) return "";
   return (
-    `<nav class="rel"><h2>あわせて読みたい</h2>` +
-    others
+    `<nav class="rel" aria-label="${escapeHtml(heading)}"><h2>${escapeHtml(heading)}</h2>` +
+    posts
       .map(
         (p) =>
           `<a href="/blog/${encodeURIComponent(p.slug)}">${escapeHtml(p.title)}<small>${escapeHtml(
@@ -200,6 +254,25 @@ function relatedBlock(current: BlogPost, all: BlogPost[]): string {
       .join("") +
     `</nav>`
   );
+}
+
+function relatedBlock(current: BlogPost, all: BlogPost[]): string {
+  return relLinks(relatedPosts(current, all), "関連記事");
+}
+
+// 記事に近い「使い方・機能」ページへのリンク（業種別ガイド／比較／料金）
+function guideLink(post: BlogPost): string {
+  const lp = landingForPost(post.slug, post.tags || []);
+  if (lp) {
+    return `<a class="guide-link" href="${lp.path}"><span class="k">guide</span><span><b>${escapeHtml(
+      lp.navLabel
+    )}向け：star-reviews での具体的な進め方</b><small>${escapeHtml(lp.description.slice(0, 60))}…</small></span></a>`;
+  }
+  const t = (post.tags || []).join(" ");
+  if (/埋め込み|WordPress|STUDIO|構造化|SEO/.test(t)) {
+    return `<a class="guide-link" href="/guide"><span class="k">guide</span><span><b>使い方ガイド：タグ1行でサイトに声を載せる手順</b><small>埋め込みタグの貼り方、見た目のカスタマイズ、レビューページの公開方法をまとめています。</small></span></a>`;
+  }
+  return `<a class="guide-link" href="/plans"><span class="k">plans</span><span><b>プランの詳細：無料でできること・有料でできること</b><small>Free・Starter・Pro の機能を、画面イメージつきで比べられます。</small></span></a>`;
 }
 
 export function renderArticle(post: BlogPost, all: BlogPost[], base: string): string {
@@ -285,6 +358,7 @@ export function renderArticle(post: BlogPost, all: BlogPost[], base: string): st
         .replace(/<table>/g, '<div class="tbl"><table>')
         .replace(/<\/table>/g, "</table></div>")}</article>
       ${faq}
+      ${guideLink(post)}
       <div class="cta-box">
         <h3>お客様の声を、集めて・貼るだけ。</h3>
         <p>匿名OK・返礼コードで集まる。無料プランはカード登録不要です。</p>
@@ -356,6 +430,138 @@ export function renderList(posts: BlogPost[], base: string): string {
         <p>お客様の声の集め方・見せ方、サイトへの埋め込み、事例づくりを実践目線で。</p>
       </div>
       <div class="cards">${cards}</div>
+    </main>` +
+    FOOTER
+  );
+}
+
+// ───────── 業種別ガイド・比較ページ（/for/*, /compare） ─────────
+export function renderLanding(page: LandingPage, posts: BlogPost[], base: string): string {
+  const canonical = `${base}${page.path}`;
+  const isUseCase = page.path.startsWith("/for/");
+  const crumbs: { name: string; path: string }[] = [{ name: "ホーム", path: "/" }];
+  if (isUseCase) crumbs.push({ name: "業種別の使い方", path: "/for" });
+  crumbs.push({ name: page.navLabel, path: page.path });
+
+  const ld: string[] = [
+    JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      "@id": `${canonical}#webpage`,
+      name: page.title,
+      description: page.description,
+      url: canonical,
+      inLanguage: "ja",
+      dateModified: page.updated,
+      isPartOf: { "@type": "WebSite", name: "star-reviews", url: `${base}/` },
+      publisher: { "@type": "Organization", name: "star-reviews", url: `${base}/`, logo: { "@type": "ImageObject", url: `${base}/logo.png` } },
+    }),
+    JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: crumbs.map((c, i) => ({ "@type": "ListItem", position: i + 1, name: c.name, item: `${base}${c.path}` })),
+    }),
+  ];
+  if (page.faq?.length) {
+    ld.push(
+      JSON.stringify({
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        mainEntity: page.faq.map((f) => ({ "@type": "Question", name: f.q, acceptedAnswer: { "@type": "Answer", text: f.a } })),
+      })
+    );
+  }
+
+  const bySlug = new Map(posts.map((p) => [p.slug, p]));
+  const rel = page.relatedPosts.map((s) => bySlug.get(s)).filter((p): p is BlogPost => !!p);
+  const faq = page.faq?.length
+    ? `<section class="faq"><h2>よくある質問</h2>${page.faq
+        .map((f) => `<details><summary>${escapeHtml(f.q)}</summary><div class="a">${escapeHtml(f.a)}</div></details>`)
+        .join("")}</section>`
+    : "";
+  // 他の業種ページ・比較ページへの横リンク
+  const siblings = [...USE_CASE_PAGES, COMPARE_PAGE].filter((p) => p.path !== page.path);
+  const siblingNav =
+    `<nav class="rel" aria-label="ほかのガイド"><h2>ほかのガイド</h2>` +
+    siblings
+      .map((p) => `<a href="${p.path}">${escapeHtml(p.navLabel)}<small>${escapeHtml(p.description.slice(0, 54))}…</small></a>`)
+      .join("") +
+    `<a href="/guide">使い方ガイド（埋め込み・レビューページの設定）<small>タグ1行での設置方法と、見た目のカスタマイズ。</small></a>` +
+    `</nav>`;
+  const cta = page.cta || { title: "お客様の声を、集めて・貼るだけ。", text: "無料プランはカード登録不要です。" };
+
+  return (
+    head({ title: page.title, desc: page.description, canonical, ogType: "website", image: `${base}/og.png`, jsonLd: ld }) +
+    HEADER +
+    `<main class="wrap">
+      <nav class="crumbs">${crumbs
+        .map((c, i) => (i === crumbs.length - 1 ? escapeHtml(c.name) : `<a href="${c.path}">${escapeHtml(c.name)}</a>`))
+        .join(" › ")}</nav>
+      <p class="eyebrow">${escapeHtml(page.eyebrow)}</p>
+      <h1 class="post-title">${escapeHtml(page.title.replace(/｜star-reviews$/, ""))}</h1>
+      <div class="post-meta"><span>star-reviews 編集部</span><time datetime="${page.updated}">更新 ${formatDateJa(page.updated)}</time></div>
+      <div class="lead-answer"><span class="k">結論</span><p>${escapeHtml(page.lead)}</p></div>
+      <article class="body">${page.bodyHtml}</article>
+      ${faq}
+      <div class="cta-box">
+        <h3>${escapeHtml(cta.title)}</h3>
+        <p>${escapeHtml(cta.text)}</p>
+        <a href="/#auth">無料ではじめる</a>
+      </div>
+      ${relLinks(rel, "関連コラム")}
+      ${siblingNav}
+    </main>` +
+    FOOTER
+  );
+}
+
+export function renderUseCaseIndex(base: string): string {
+  const canonical = `${base}/for`;
+  const items = [...USE_CASE_PAGES, COMPARE_PAGE];
+  const ld = [
+    JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "CollectionPage",
+      name: "業種別の使い方｜star-reviews",
+      url: canonical,
+      inLanguage: "ja",
+      hasPart: items.map((p) => ({ "@type": "WebPage", name: p.title, url: `${base}${p.path}` })),
+    }),
+    JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        { "@type": "ListItem", position: 1, name: "ホーム", item: `${base}/` },
+        { "@type": "ListItem", position: 2, name: "業種別の使い方", item: canonical },
+      ],
+    }),
+  ];
+  const cards = items
+    .map(
+      (p) => `<a class="uc-card" href="${p.path}"><span class="k">${escapeHtml(p.eyebrow)}</span><h2>${escapeHtml(
+        p.navLabel
+      )}</h2><p>${escapeHtml(p.description.slice(0, 70))}…</p></a>`
+    )
+    .join("");
+  return (
+    head({
+      title: "業種別の使い方｜お客様の声の集め方・載せ方｜star-reviews",
+      desc: "美容室・サロン、飲食店、士業・コンサルなど、業種ごとにお客様の声を集めてサイトに載せる具体的な進め方と、他のお客様の声ツールとの比較をまとめています。",
+      canonical,
+      ogType: "website",
+      image: `${base}/og.png`,
+      jsonLd: ld,
+    }) +
+    HEADER +
+    `<main class="wrap">
+      <nav class="crumbs"><a href="/">ホーム</a> › 業種別の使い方</nav>
+      <div class="list-head">
+        <p class="eyebrow">use cases</p>
+        <h1>業種別の使い方</h1>
+        <p>お願いのタイミング、依頼文の例、載せる場所まで。業種ごとの進め方をまとめました。</p>
+      </div>
+      <div class="uc-grid">${cards}</div>
+      <a class="guide-link" href="/guide"><span class="k">guide</span><span><b>使い方ガイド：タグ1行でサイトに声を載せる手順</b><small>埋め込みタグの貼り方、見た目のカスタマイズ、レビューページの公開方法。</small></span></a>
     </main>` +
     FOOTER
   );

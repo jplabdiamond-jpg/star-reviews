@@ -242,7 +242,7 @@ ${summary}
 </header>
 ${d.count ? `<main class="wall lay-${st.layout}">${cards}</main>` : `<p class="empty">まだお客様の声はありません。</p>`}
 <footer class="ft">
-${d.showCredit ? `このページは <a href="${escapeHtml(d.base)}/" rel="nofollow">star-reviews</a> で作られています<br>` : ``}
+${d.showCredit ? `このページは <a href="${escapeHtml(d.base)}/">star-reviews</a> で作られています<br>` : ``}
 <a href="${escapeHtml(d.base)}/delete-request?w=${encodeURIComponent(d.wtoken)}" rel="nofollow" style="color:inherit;border:0">掲載・削除のご依頼</a>
 </footer>
 </div>${st.layout === "carousel" && st.autoplay ? `<script>(function(){try{if(window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches)return;var c=document.querySelector('.lay-carousel');if(!c)return;setInterval(function(){var cs=c.querySelectorAll('.card');if(!cs.length)return;var step=cs[0].getBoundingClientRect().width+16;if(c.scrollLeft>=c.scrollWidth-c.clientWidth-4)c.scrollTo({left:0,behavior:'smooth'});else c.scrollBy({left:step,behavior:'smooth'});},3200);c.addEventListener('pointerdown',function(){});}catch(e){}})();</script>` : ``}</body></html>`;

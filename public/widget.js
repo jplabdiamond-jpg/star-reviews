@@ -80,6 +80,7 @@
     ".sr-badgepill b{font-size:16px;font-weight:800}" +
     ".sr-badgepill .sr-bc{color:#7c7563;font-size:12.5px;font-weight:700}" +
     ".sr-credit{margin-top:13px;font-size:10px;color:#b3a99c;text-align:right;letter-spacing:.08em;text-transform:uppercase}" +
+    ".sr-credit a{color:inherit;text-decoration:none;border-bottom:1px solid #e4dcc8}.sr-credit a:hover{color:#7c7563}" +
     /* theme: minimal */
     ".sr-theme-minimal .sr-card{background:transparent;border:0;border-bottom:1px solid #ece3cf;border-radius:0;box-shadow:none;padding:16px 2px}" +
     ".sr-theme-minimal .sr-grid{gap:0}.sr-theme-minimal .sr-list{gap:0}" +
@@ -191,7 +192,8 @@
       html += "</div>";
     }
     if (!data || data.branding !== false) {
-      html += "<div class='sr-credit'>お客様の声 by star-reviews</div>";
+      // 無料プランのみ表示（有料は branding:false で非表示）。リンク先は star-reviews のトップ。
+      html += "<div class='sr-credit'>お客様の声 by <a href='https://star-reviews.net/' target='_blank' rel='noopener'>star-reviews</a></div>";
     }
     html += "</div>";
     shadow.innerHTML = html;
