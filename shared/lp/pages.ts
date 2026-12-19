@@ -329,7 +329,7 @@ const COMPARE: LandingPage = {
     "お客様の声（テスティモニアル）を集めてサイトに載せるツールを比較。Senja、Trustmary、Googleクチコミの埋め込みウィジェットとstar-reviewsの違いを、料金・日本語対応・集め方の観点で整理しました（2026年12月確認）。",
   eyebrow: "compare",
   lead:
-    "海外ツール（Senja・Trustmary）は機能が豊富な一方、管理画面は英語などで、料金はドル建てです。Googleクチコミのウィジェットは今ある口コミを見せる道具で、新しく声を集める機能は別に必要です。日本語で集めるところから載せるまでを一つで済ませたいなら star-reviews が候補になります。",
+    "海外ツール（Senja・Trustmary）は機能が豊富な一方、料金はドル建てで、公式料金ページでは日本語の管理画面についての記載は確認できませんでした。Googleクチコミのウィジェットは今ある口コミを見せる道具で、新しく声を集める機能は別に必要です。日本語で集めるところから載せるまでを一つで済ませたいなら star-reviews が候補になります。",
   updated: "2026-12-19",
   relatedPosts: [
     "senja-testimonial-to-japanese-alternative",
